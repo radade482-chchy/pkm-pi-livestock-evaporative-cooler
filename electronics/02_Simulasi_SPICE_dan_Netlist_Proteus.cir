@@ -1,0 +1,73 @@
+* ==============================================================================
+* NETLIST SIMULASI SPICE / PROTEUS VSM - SISTEM KELISTRIKAN ARMADA KANDANGKU FARM
+* Skema PKM-PI IPB University: Raden Ade Septian A., Abdul Bari, Usamah A. Fawwaz
+* Dapat diimpor ke Proteus / LTspice / Ngspice untuk verifikasi arus & tegangan
+* ==============================================================================
+
+* 1. Sumber Baterai Mandiri LiFePO4 4S 12.8V 50Ah (Terpisah 100% dari Aki Mobil)
+V_LIFEPO4 N_12V_PWR 0 DC 12.8
+
+* 2. Pembagi Tegangan Pemantau Baterai (R1 = 30k, R2 = 10k -> VBAT_ADC = 3.20V)
+R1 N_12V_PWR VBAT_ADC 30k
+R2 VBAT_ADC 0 10k
+C_ADC VBAT_ADC 0 100n
+
+* 3. Regulator Sistem +5V_SYS dan +3V3
+V_REG_5V N_5V_SYS 0 DC 5.0
+V_REG_3V3 N_3V3 0 DC 3.3
+
+* 4. Pembagi Tegangan Pengaman Sensor Amonia MQ-137 (5V AOUT -> Maks 3.3V ADC ESP32)
+V_MQ137_ATAS N_MQ_ATAS_RAW 0 DC 2.4
+R5 N_MQ_ATAS_RAW NH3_ATAS_ADC 10k
+R6 NH3_ATAS_ADC 0 20k
+
+V_MQ137_BAWAH N_MQ_BAWAH_RAW 0 DC 2.7
+R7 N_MQ_BAWAH_RAW NH3_BAWAH_ADC 10k
+R8 NH3_BAWAH_ADC 0 20k
+
+* 5. Sinyal Uji PWM dari ESP32-S3 (3.3V Logika, Frekuensi 5 kHz)
+V_PWM_BLW_A PWM_BLOWER_ATAS 0 PULSE(0 3.3 0.5m 1u 1u 0.18m 0.20m)
+V_PWM_BLW_B PWM_BLOWER_BAWAH 0 PULSE(0 3.3 0.5m 1u 1u 0.18m 0.20m)
+V_PWM_EXH_B PWM_EXHAUST_BAWAH 0 PULSE(0 3.3 0.5m 1u 1u 0.16m 0.20m)
+V_CTRL_PMP  CTRL_POMPA_AIR 0 PULSE(0 3.3 1.0m 1u 1u 8.0m 20.0m)
+
+* 6. Empat Kanal Driver Daya MOSFET Logic-Level IRLZ44N + Dioda Flyback 1N5822
+* Beban ekivalen resistif-induktif pada 12.8V:
+* - M1_M2 (2x Blower Dek Atas = 18W -> R_eq = 9.1 Ohm, L = 1.5mH)
+* - M3_M4 (2x Blower Dek Bawah = 18W -> R_eq = 9.1 Ohm, L = 1.5mH)
+* - M5_M6 (2x Kipas Hisap Dek Bawah = 12W -> R_eq = 13.6 Ohm, L = 2.0mH)
+* - M7    (Pompa Air Selulosa = 14W -> R_eq = 11.7 Ohm, L = 2.5mH)
+
+R10 PWM_BLOWER_ATAS G1 100
+R11 G1 0 10k
+M_Q1 D1_NODE G1 0 0 IRLZ44N_MOD
+R_M12 N_12V_PWR M12_MID 9.1
+L_M12 M12_MID D1_NODE 1.5m
+D_FLY1 D1_NODE N_12V_PWR D1N5822
+
+R12 PWM_BLOWER_BAWAH G2 100
+R13 G2 0 10k
+M_Q2 D2_NODE G2 0 0 IRLZ44N_MOD
+R_M34 N_12V_PWR M34_MID 9.1
+L_M34 M34_MID D2_NODE 1.5m
+D_FLY2 D2_NODE N_12V_PWR D1N5822
+
+R14 PWM_EXHAUST_BAWAH G3 100
+R15 G3 0 10k
+M_Q3 D3_NODE G3 0 0 IRLZ44N_MOD
+R_M56 N_12V_PWR M56_MID 13.6
+L_M56 M56_MID D3_NODE 2.0m
+D_FLY3 D3_NODE N_12V_PWR D1N5822
+
+R16 CTRL_POMPA_AIR G4 100
+R17 G4 0 10k
+M_Q4 D4_NODE G4 0 0 IRLZ44N_MOD
+R_M7 N_12V_PWR M7_MID 11.7
+L_M7 M7_MID D4_NODE 2.5m
+D_FLY4 D4_NODE N_12V_PWR D1N5822
+
+.MODEL IRLZ44N_MOD NMOS (LEVEL=1 VTO=1.4 KP=28 RD=0.015 RS=0.007)
+.MODEL D1N5822 D (IS=2.5u RS=0.042 N=1.08 BV=40 IBV=1m)
+
+.TRAN 10u 12m
+.END
